@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.UI;
 using Mediapipe.Tasks.Vision.PoseLandmarker;
 using Mediapipe.Tasks.Components.Containers;
@@ -44,14 +45,17 @@ public class WorkoutDetector : MonoBehaviour
 
     private bool hadFormWarning = false;
     private bool hasPlayedWarningVoice = false;
-    private bool hasPlayedGuideVoice = false; // しゃがみ途中のガイド音声用
+    private bool hasPlayedGuideVoice = false;
     private bool hasPlayedFrameOutVoice = false;
     private string currentWarning = "";
 
     private string latestCountMessage = "";
     private string latestStatusMessage = "";
-    private AudioClip clipToPlay = null;
     private bool hasNewUIUpdate = false;
+
+    // 音声を途中で切らずに順番待ちで再生するためのキュー
+    private readonly Queue<AudioClip> voiceQueue = new Queue<AudioClip>();
+    private readonly object queueLock = new object();
 
     void Update()
     {
@@ -62,11 +66,36 @@ public class WorkoutDetector : MonoBehaviour
             hasNewUIUpdate = false;
         }
 
-        if (clipToPlay != null && audioSource != null)
+        // 今再生中の音声が完全に終わっているときだけ、次の音声を再生する（絶対に途中で切らない）
+        if (audioSource != null && !audioSource.isPlaying)
         {
-            audioSource.Stop();
-            audioSource.PlayOneShot(clipToPlay);
-            clipToPlay = null;
+            AudioClip nextClip = null;
+            lock (queueLock)
+            {
+                if (voiceQueue.Count > 0)
+                {
+                    nextClip = voiceQueue.Dequeue();
+                }
+            }
+
+            if (nextClip != null)
+            {
+                audioSource.clip = nextClip;
+                audioSource.Play();
+            }
+        }
+    }
+
+    // 音声を再生待ちキューに追加する（溜まりすぎ防止のため最大2件まで保持）
+    private void EnqueueVoice(AudioClip clip)
+    {
+        if (clip == null) return;
+        lock (queueLock)
+        {
+            if (voiceQueue.Count < 2)
+            {
+                voiceQueue.Enqueue(clip);
+            }
         }
     }
 
@@ -90,6 +119,11 @@ public class WorkoutDetector : MonoBehaviour
         latestCountMessage = $"{workoutName}: 0 回";
         latestStatusMessage = $"{workoutName}を開始するのだ！";
         hasNewUIUpdate = true;
+
+        lock (queueLock)
+        {
+            voiceQueue.Clear();
+        }
     }
 
     public void OnPoseDetected(PoseLandmarkerResult result)
@@ -108,7 +142,7 @@ public class WorkoutDetector : MonoBehaviour
         }
     }
 
-    // ================= スクワット判定（12ボイス対応） =================
+    // ================= スクワット判定（音声途切れ防止・順番再生版） =================
     private void DetectSquat(System.Collections.Generic.IList<NormalizedLandmark> lm)
     {
         // ⑧ 全身（頭頂部〜足首）がフレームに収まっているか確認
@@ -119,9 +153,9 @@ public class WorkoutDetector : MonoBehaviour
         if (!isHeadVisible || (!isLeftLegVisible && !isRightLegVisible))
         {
             latestStatusMessage = "足首から頭頂部まで、全身がフレームに収まる位置まで下がるのだ！";
-            if (!hasPlayedFrameOutVoice && v08_FrameOut != null)
+            if (!hasPlayedFrameOutVoice)
             {
-                clipToPlay = v08_FrameOut;
+                EnqueueVoice(v08_FrameOut);
                 hasPlayedFrameOutVoice = true;
             }
             hasNewUIUpdate = true;
@@ -161,7 +195,7 @@ public class WorkoutDetector : MonoBehaviour
         float shoulderWidth = Vector3.Distance(leftShoulder, rightShoulder);
         float headForwardRatio = (midShoulder.z - nose.z) / Mathf.Max(shoulderWidth, 0.01f);
 
-        // ⑨ ニーイン（膝が内側に入っていないか）チェック：両膝の距離が両足首の距離より大きく狭い場合
+        // ⑨ ニーイン（膝が内側に入っていないか）チェック
         float ankleWidth = Vector3.Distance(leftAnkle, rightAnkle);
         float kneeWidth = Vector3.Distance(leftKnee, rightKnee);
         bool isKneeIn = isLeftLegVisible && isRightLegVisible && (kneeWidth < ankleWidth * 0.75f);
@@ -173,7 +207,7 @@ public class WorkoutDetector : MonoBehaviour
             if (!isDownPosition && !hadFormWarning && !hasPlayedGuideVoice)
             {
                 latestStatusMessage = "かかと重心で、ゆっくりコントロールしながらしゃがむのだ！";
-                if (v10_HeelCenter != null) clipToPlay = v10_HeelCenter;
+                EnqueueVoice(v10_HeelCenter);
                 hasPlayedGuideVoice = true;
                 hasNewUIUpdate = true;
             }
@@ -185,7 +219,7 @@ public class WorkoutDetector : MonoBehaviour
             isHalfwayDown = false;
             hasPlayedGuideVoice = false;
             latestStatusMessage = "可動域が浅いのだ！太ももが床と平行になるまで、しっかり股関節を折り曲げるのだ！";
-            if (v06_ShallowWarn != null) clipToPlay = v06_ShallowWarn;
+            EnqueueVoice(v06_ShallowWarn);
             hasNewUIUpdate = true;
         }
 
@@ -244,7 +278,6 @@ public class WorkoutDetector : MonoBehaviour
 
         if (avgElbowAngle < 140f && avgBodyAngle < 150f)
         {
-            // ④ 体を一直線にするのだ！お尻の位置を直すのだ！
             TriggerWarning("体を一直線にするのだ！お尻の位置を直すのだ！", v04_BodyLineWarn);
         }
 
@@ -257,7 +290,7 @@ public class WorkoutDetector : MonoBehaviour
         currentWarning = message;
         if (!hasPlayedWarningVoice && warnClip != null)
         {
-            clipToPlay = warnClip;
+            EnqueueVoice(warnClip);
             hasPlayedWarningVoice = true;
         }
     }
@@ -291,9 +324,8 @@ public class WorkoutDetector : MonoBehaviour
             }
             else
             {
-                // ⑤ 深さオッケーなのだ！そのまま立ち上がるのだ！
                 latestStatusMessage = "深さオッケーなのだ！そのまま立ち上がるのだ！";
-                clipToPlay = v05_DeepOk;
+                EnqueueVoice(v05_DeepOk);
             }
             hasNewUIUpdate = true;
         }
@@ -308,25 +340,22 @@ public class WorkoutDetector : MonoBehaviour
             if (hadFormWarning)
             {
                 latestStatusMessage = $"カウントなのだ！次は意識：{currentWarning}";
-                clipToPlay = v01_Nice;
+                EnqueueVoice(v01_Nice);
             }
             else if (repCount % 10 == 0)
             {
-                // ⑫ 10回クリアなのだ！
                 latestStatusMessage = "10回クリアなのだ！疲れてきてもフォームを崩さないのがプロの証なのだ！";
-                clipToPlay = (v12_TenClear != null) ? v12_TenClear : v01_Nice;
+                EnqueueVoice((v12_TenClear != null) ? v12_TenClear : v01_Nice);
             }
             else if (repCount % 2 == 0)
             {
-                // ⑪ 偶数回：呼吸を止めずに、今のテンポをキープするのだ！
                 latestStatusMessage = "呼吸を止めずに、今のテンポをキープするのだ！";
-                clipToPlay = (v11_KeepTempo != null) ? v11_KeepTempo : v01_Nice;
+                EnqueueVoice((v11_KeepTempo != null) ? v11_KeepTempo : v01_Nice);
             }
             else
             {
-                // ① 奇数回：ナイスなのだ！その調子なのだ！
                 latestStatusMessage = "ナイスなのだ！その調子なのだ！";
-                clipToPlay = v01_Nice;
+                EnqueueVoice(v01_Nice);
             }
 
             hadFormWarning = false;
