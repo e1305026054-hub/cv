@@ -4,6 +4,15 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/yudai/TitleScene.unity
+    guid: 483f7c406f0e3894d8e932480644347f
+  - enabled: 1
+    path: Assets/yudai/SquatScene.unity
+    guid: 6178d21f779a396488769aa7fc093397
+  - enabled: 1
+    path: Assets/yudai/PushUpScene.unity
+    guid: 56c476f856663a645a472c8e4928caf1
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0
