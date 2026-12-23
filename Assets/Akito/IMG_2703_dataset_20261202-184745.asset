@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33b71fae31e6c7d438e8566dc713e666, type: 3}
+  m_Name: IMG_2703_dataset_20261202-184745
+  m_EditorClassIdentifier: GaussianSplatting::GaussianSplatting.Runtime.GaussianSplatAsset
+  m_FormatVersion: 20231020
+  m_SplatCount: 999956
+  m_BoundsMin: {x: -66.528275, y: -12.948671, z: -19.67434}
+  m_BoundsMax: {x: 35.778366, y: 11.406857, z: 10.055993}
+  m_DataHash:
+    serializedVersion: 2
+    Hash: 3489003ef070df79b46dd40ab64fa31e
+  m_PosFormat: 2
+  m_ScaleFormat: 2
+  m_SHFormat: 3
+  m_ColorFormat: 2
+  m_PosData: {fileID: 4900000, guid: 6590c2fbedb2bdf44b597ecd8d5c4c39, type: 3}
+  m_ColorData: {fileID: 4900000, guid: c954a07ccae745c44a16877c57db15c2, type: 3}
+  m_OtherData: {fileID: 4900000, guid: 3a381d5db9e58094c884ba9346ef5e93, type: 3}
+  m_SHData: {fileID: 4900000, guid: e10bb3cd75e513246ad9f92946d6532f, type: 3}
+  m_ChunkData: {fileID: 4900000, guid: b1a28bf97b5c2d24d815c9c7da1f6566, type: 3}
+  m_Cameras: []
